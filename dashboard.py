@@ -1,12 +1,14 @@
-import streamlit as st
 import json
-import plotly.express as px
-import plotly.graph_objects as go
-from glob import glob
 import os
-import pandas as pd
-import numpy as np
+from glob import glob
 from datetime import datetime
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+TASK_RANGES = [50, 100, 150, 200]
+RESULTS_DIR = "results"
+REPORT_PATTERN = os.path.join(RESULTS_DIR, "report_*")
 
 st.set_page_config(
     page_title="VEC Simulation Dashboard",
@@ -15,9 +17,13 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-def load_report_data(report_dir):
+@st.cache_data
+def load_report_data(report_dir: str) -> dict:
     """Load report data from the specified directory."""
-    with open(os.path.join(report_dir, "execution_report.json")) as f:
+    with open(
+        os.path.join(report_dir, "execution_report.json"),
+        encoding="utf-8"
+    ) as f:
         return json.load(f)
 
 def create_offloading_pie_chart(report_data):
@@ -31,22 +37,24 @@ def create_offloading_pie_chart(report_data):
     fig.update_layout(title="Task Offloading Distribution")
     return fig
 
-def format_report_name(report_path):
-    """Format the report name from the path."""
+def format_report_name(report_path: str) -> str:
+    """Return the report folder name from its full path."""
     return os.path.basename(report_path)
 
+def summarize(report: dict) -> dict:
+    """Extract summary metrics from a simulation report."""
 
-def summarize(report):
-    s = report.get("summary_statistics", {})
+    summary = report.get("summary_statistics", {})
+    scenario = report.get("scenario") or {}
+
     return {
         "approach": report.get("approach", "unknown"),
-        "tasks": s.get("total_tasks", 0),
-        "avg_delay": s.get("average_delay", float("nan")),
-        "avg_energy": s.get("average_energy", float("nan")),
-        "total_energy": s.get("total_energy", float("nan")),
-        "tpv": (report.get("scenario") or {}).get("tasks_per_vehicle"),
+        "tasks": summary.get("total_tasks", 0),
+        "avg_delay": summary.get("average_delay", float("nan")),
+        "avg_energy": summary.get("average_energy", float("nan")),
+        "total_energy": summary.get("total_energy", float("nan")),
+        "tpv": scenario.get("tasks_per_vehicle"),
     }
-
 def main():
     st.title("🚗 VEC Simulation Dashboard")
     st.markdown("### Comprehensive Performance Analysis for Vehicle Edge Computing")
