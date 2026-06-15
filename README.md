@@ -90,7 +90,7 @@ VEC-Optimizer/
 
 ```bash
 git clone https://github.com/<username>/VEC-Optimizer.git
-cd VEC-Optimizer
+cd /path of project
 ```
 
 ### Create Virtual Environment
