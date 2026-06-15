@@ -1,58 +1,150 @@
 import os
+import random
+import numpy as np
+import pandas as pd
 from tqdm import tqdm
+
 from train_model import create_environment
 from a2c_model.a2c import A2C
 
 
+# ==========================
+# Configuration
+# ==========================
+NUM_VEHICLES = 10
+TASK_RANGES = [50, 100, 150, 200]
+
+TASK_SIZE_MIN = 10.0
+TASK_SIZE_MAX = 40.0
+
+NUM_EPISODES = 1000
+MAX_STEPS = 100
+
+RESULTS_DIR = "results"
+SEED = 42
+
+
+# ==========================
+# Set Random Seeds
+# ==========================
+def set_seed(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+
+
+# ==========================
+# Train Function
+# ==========================
+def train_a2c(tpv):
+
+    print(f"\n🚀 Training A2C for {tpv} Tasks/Vehicle")
+    print("=" * 50)
+
+    env = create_environment(
+        num_vehicles=NUM_VEHICLES,
+        tasks_per_vehicle=tpv,
+        task_size_min_mb=TASK_SIZE_MIN,
+        task_size_max_mb=TASK_SIZE_MAX
+    )
+
+    agent = A2C(
+        state_dim=env.observation_space.shape[0],
+        action_dim=env.action_space.shape[0],
+        lr_actor=1e-4,
+        lr_critic=1e-3
+    )
+
+    reward_history = []
+    best_avg_reward = float("-inf")
+
+    for episode in tqdm(
+            range(NUM_EPISODES),
+            desc=f"A2C Training (TPV={tpv})"):
+
+        state, _ = env.reset()
+        episode_reward = 0
+
+        for step in range(MAX_STEPS):
+
+            action = agent.select_action(state)
+
+            next_state, reward, done, _, _ = env.step(action)
+
+            agent.train_step(
+                state,
+                action,
+                reward,
+                next_state,
+                done
+            )
+
+            episode_reward += reward
+            state = next_state
+
+            if done:
+                break
+
+        reward_history.append(episode_reward)
+
+        # Moving average of last 50 episodes
+        if len(reward_history) >= 50:
+            avg_reward = np.mean(reward_history[-50:])
+
+            if avg_reward > best_avg_reward:
+                best_avg_reward = avg_reward
+
+                model_path = os.path.join(
+                    RESULTS_DIR,
+                    f"a2c_best_tpv{tpv}.pth"
+                )
+
+                agent.save(model_path)
+
+        # Print progress every 100 episodes
+        if (episode + 1) % 100 == 0:
+            avg = np.mean(reward_history[-100:])
+            print(
+                f"\nEpisode {episode+1}"
+                f" | Avg Reward: {avg:.2f}"
+            )
+
+    # Save reward history
+    df = pd.DataFrame({
+        "Episode": range(1, NUM_EPISODES + 1),
+        "Reward": reward_history
+    })
+
+    csv_path = os.path.join(
+        RESULTS_DIR,
+        f"a2c_rewards_tpv{tpv}.csv"
+    )
+
+    df.to_csv(csv_path, index=False)
+
+    print(f"✅ Model saved for TPV={tpv}")
+    print(f"📊 Reward history saved.")
+
+    env.close()
+
+
+# ==========================
+# Main
+# ==========================
 def main():
-    # Train A2C models for all task ranges
-    task_ranges = [50, 100, 150, 200]
-    results_dir = "results"
-    os.makedirs(results_dir, exist_ok=True)
-    
-    for tpv in task_ranges:
-        print(f"\n🚀 Training A2C model for {tpv} tasks per vehicle")
-        print("="*50)
-        
-        env = create_environment(
-            num_vehicles=10, 
-            tasks_per_vehicle=tpv, 
-            task_size_min_mb=10.0, 
-            task_size_max_mb=40.0
-        )
-        
-        agent = A2C(
-            state_dim=env.observation_space.shape[0],
-            action_dim=env.action_space.shape[0],
-            lr_actor=1e-4,
-            lr_critic=1e-3,
-        )
 
-        num_episodes = 1000
-        max_steps = 100
-        best_reward = float("-inf")
+    os.makedirs(RESULTS_DIR, exist_ok=True)
 
-        for _ in tqdm(range(num_episodes), desc=f"Training A2C (TPV: {tpv})"):
-            state, _ = env.reset()
-            episode_reward = 0.0
-            for _ in range(max_steps):
-                action = agent.select_action(state)
-                next_state, reward, done, _, _ = env.step(action)
-                agent.train_step(state, action, reward, next_state, done)
-                episode_reward += reward
-                state = next_state
-                if done:
-                    break
-            if episode_reward > best_reward:
-                best_reward = episode_reward
-                agent.save(os.path.join(results_dir, f"a2c_best_tpv{tpv}.pth"))
-        
-        print(f"✅ A2C training completed for {tpv} tasks per vehicle")
-    
+    set_seed(SEED)
+
+    for tpv in TASK_RANGES:
+        try:
+            train_a2c(tpv)
+        except Exception as e:
+            print(f"❌ Error while training TPV={tpv}")
+            print(e)
+
     print("\n🎉 All A2C models trained successfully!")
 
 
 if __name__ == "__main__":
     main()
-
-
